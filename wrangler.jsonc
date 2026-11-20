@@ -7,5 +7,15 @@
   "assets": {
     "directory": "./dist",
     "not_found_handling": "404-page"
+  },
+  // Workers Logs bills ingestion past 50 GB and storage past 10 GB-month a
+  // month. This site is static files only, so normally nothing is logged;
+  // invocation logs are switched off explicitly so a dashboard default can't
+  // start logging every request. console.* output would still be recorded.
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "invocation_logs": false
+    }
   }
 }
