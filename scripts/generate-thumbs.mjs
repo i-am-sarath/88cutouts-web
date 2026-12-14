@@ -15,11 +15,14 @@
  * into another collection's folder, and its page still needs a thumbnail.
  * Paths come from src/lib/thumbs.mjs, which the templates also use.
  *
- * Runs from `prebuild`. Output is gitignored — Cloudflare regenerates it.
+ * Runs from `prebuild`. Output is gitignored — Cloudflare regenerates it on
+ * every build, which is most of the build's minutes. Images are encoded several
+ * at a time, one per CPU, because one WebP encode keeps only one core busy.
  */
 import sharp from 'sharp';
 import { globby } from 'globby';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { THUMB_SIZES as SIZES, stickerThumb } from '../src/lib/thumbs.mjs';
@@ -39,7 +42,7 @@ let skipped = 0;
 let missing = 0;
 let bytes = 0;
 
-for (const image of images) {
+async function thumbnail(image) {
   const file = path.join(PUBLIC, image);
   let srcStat;
   try {
@@ -48,7 +51,7 @@ for (const image of images) {
     // src/lib/stickers.ts leaves the entry out of the build for the same reason.
     console.warn(`Thumbnails: ${image} is referenced in content but does not exist.`);
     missing++;
-    continue;
+    return;
   }
 
   for (const size of SIZES) {
@@ -80,6 +83,15 @@ for (const image of images) {
     bytes += buf.length;
   }
 }
+
+const queue = [...images];
+const workers = Math.max(1, Math.min(os.availableParallelism?.() ?? os.cpus().length, 8));
+sharp.concurrency(1);
+await Promise.all(
+  Array.from({ length: workers }, async () => {
+    while (queue.length) await thumbnail(queue.shift());
+  })
+);
 
 console.log(
   `Thumbnails: ${written} written, ${skipped} up to date ` +
